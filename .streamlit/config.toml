@@ -1,0 +1,103 @@
+# Claret & Slate editorial BI theme (Light + Dark modes)
+# Coordinates Streamlit chrome, KPI cards, tables, and sidebar with the dashboard palette.
+
+[theme]
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 14
+baseFontWeight = 400
+codeFontSize = "13px"
+headingFontSizes = ["28px", "20px", "16px", "15px", "14px", "12px"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 650
+baseRadius = "0.65rem"
+buttonRadius = "0.5rem"
+showWidgetBorder = true
+showSidebarBorder = true
+linkUnderline = false
+paddingTop = "1rem"
+paddingBottom = "2.5rem"
+
+[theme.sidebar]
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
+
+[theme.light]
+primaryColor = "#7A1C3C"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F6F5F2"
+codeBackgroundColor = "#F6F5F2"
+textColor = "#1F2937"
+linkColor = "#7A1C3C"
+borderColor = "#E5E2DC"
+codeTextColor = "#3D4856"
+blueColor = "#0369A1"
+greenColor = "#15803D"
+yellowColor = "#B45309"
+orangeColor = "#D97706"
+redColor = "#B91C1C"
+violetColor = "#6D28D9"
+grayColor = "#6B7280"
+chartCategoricalColors = [
+    "#7A1C3C",
+    "#3D4856",
+    "#D97706",
+    "#6B7888",
+    "#943654",
+    "#0369A1",
+    "#15803D",
+    "#9BA6B3",
+]
+dataframeBorderColor = "#E5E2DC"
+dataframeHeaderBackgroundColor = "#F4F2EE"
+dataframeHeaderTextColor = "#3D4856"
+
+[theme.light.sidebar]
+backgroundColor = "#F9F8F6"
+secondaryBackgroundColor = "#EFEDE8"
+codeBackgroundColor = "#EFEDE8"
+textColor = "#1F2937"
+borderColor = "#E5E2DC"
+primaryColor = "#7A1C3C"
+linkColor = "#7A1C3C"
+
+[theme.dark]
+primaryColor = "#B83B64"
+backgroundColor = "#111318"
+secondaryBackgroundColor = "#1A1D24"
+codeBackgroundColor = "#1A1D24"
+textColor = "#ECEEF2"
+linkColor = "#E07A9B"
+borderColor = "#2A2E38"
+codeTextColor = "#CBD2DC"
+blueColor = "#38BDF8"
+greenColor = "#34D399"
+yellowColor = "#FBBF24"
+orangeColor = "#F59E0B"
+redColor = "#F87171"
+violetColor = "#A78BFA"
+grayColor = "#9CA3AF"
+chartCategoricalColors = [
+    "#C84B73",
+    "#64748B",
+    "#F59E0B",
+    "#94A3B8",
+    "#E07A9B",
+    "#38BDF8",
+    "#34D399",
+    "#CBD5E1",
+]
+dataframeBorderColor = "#2A2E38"
+dataframeHeaderBackgroundColor = "#161920"
+dataframeHeaderTextColor = "#CBD2DC"
+
+[theme.dark.sidebar]
+backgroundColor = "#15181F"
+secondaryBackgroundColor = "#1E222B"
+codeBackgroundColor = "#1E222B"
+textColor = "#ECEEF2"
+borderColor = "#2A2E38"
+primaryColor = "#B83B64"
+linkColor = "#E07A9B"
