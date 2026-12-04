@@ -4,7 +4,7 @@
 
 **Live App:** https://uk-bus-network-analytics.streamlit.app
 
-An end-to-end automated data pipeline and interactive analytics application tracking bus station hubs across England and Wales. Every hour, GitHub Actions ingests the official UK Department for Transport (DfT) **BODS SIRI-VM** live vehicle feed, enriches and cleans it against the national **NaPTAN** stop registry using in-memory **DuckDB**, writes compressed **Parquet** snapshots on a 12-month rolling window, and feeds a live **Streamlit** explorer.
+An end-to-end automated data pipeline and interactive analytics application tracking bus station hubs across England and Wales. Every 30 minutes, GitHub Actions (triggered via external cron dispatch) ingests the official UK Department for Transport (DfT) **BODS SIRI-VM** live vehicle feed, enriches and cleans it against the national **NaPTAN** stop registry using in-memory **DuckDB**, writes compressed **Parquet** snapshots on a 12-month rolling window, and feeds a live **Streamlit** explorer.
 
 ---
 
@@ -26,7 +26,7 @@ An end-to-end automated data pipeline and interactive analytics application trac
 ```text
 UK DfT BODS SIRI-VM (XML/ZIP)  +  NaPTAN Stops Registry (435,864 stops)
               │
-              ▼  GitHub Actions (hourly · 4-quarter rotating schedule)
+              ▼  GitHub Actions (every 30 min via external cron dispatch)
     Backend/run.py  (Python + DuckDB in-memory)
               │
               ▼  Atomic ZSTD Parquet updates (1 monthly Git commit)
@@ -52,7 +52,7 @@ Full technical details, audit metrics, and methodological caveats are documented
 
 - **Zero missing coordinates in NaPTAN:** recovered all `34,096` stops (`7.8%`) missing WGS84 latitude/longitude (including Norwich, Cambridge, and Peterborough) via vectorized **OSGB36 Easting/Northing → WGS84** Helmert conversion in [Backend/stop.py](Backend/stop.py).
 - **Hub disambiguation (`0` coordinate collisions > 1 km):** keyed hubs on `(city, locality, station)` and applied a strict stand/bay/platform normalizer (`clean_stop`), eliminating cross-town merges up to 37 km while preserving real place names (*Torbay*, *Colwyn Bay*, *Bay Horse*).
-- **Clockface sampling anti-aliasing:** rotates hourly ingestion across all four quarters of the hour (`:07`, `:22`, `:37`, `:52`) by day of month (24 runs/day) so fixed-interval UK bus schedules do not introduce systematic sampling bias.
+- **High-resolution 30-minute sampling (48 snapshots/day):** triggered via the GitHub `workflow_dispatch` API from an external cron scheduler, eliminating native GitHub Actions cron queue drops and capturing shorter urban/rural routes alongside the 56-minute median UK trip duration.
 - **Storage & Git hygiene:** monthly Parquet sharding keeps every file well under GitHub's 100 MB limit, atomic `.tmp.parquet` replacements and minimum-row safety guards protect history during feed outages, and monthly commit amending keeps Git history compact (~12 commits/year).
 
 ---

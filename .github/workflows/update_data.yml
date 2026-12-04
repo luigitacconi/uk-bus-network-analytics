@@ -1,13 +1,8 @@
 name: Update UK Bus Data Snapshot
 
 on:
-  schedule:
-    # Rotate across all 4 quarters of the hour by day-of-month (still 1 run/hour = 24/day)
-    # to eliminate clockface-schedule sampling aliasing across weekdays and weekends
-    - cron: "7 * 1,5,9,13,17,21,25,29 * *"
-    - cron: "22 * 2,6,10,14,18,22,26,30 * *"
-    - cron: "37 * 3,7,11,15,19,23,27,31 * *"
-    - cron: "52 * 4,8,12,16,20,24,28 * *"
+  # Triggered every 30 minutes via external scheduler (GitHub REST workflow_dispatch API)
+  # for exact timing without native GitHub Actions cron queue drops or delays.
   workflow_dispatch:
 
 permissions:

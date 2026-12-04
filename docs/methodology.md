@@ -8,7 +8,7 @@ This document records the empirical findings from auditing the official UK bus t
 
 | Source | Content | Update Cadence | Role in Pipeline |
 | :--- | :--- | :--- | :--- |
-| **UK DfT BODS SIRI-VM** (`bulk_archive`) | Live vehicle positions, operator code, line name, origin/destination stop codes, aimed departure/arrival timestamps | Real-time feed, sampled hourly | Primary telemetry input ([Backend/raw_db.py](../Backend/raw_db.py)) |
+| **UK DfT BODS SIRI-VM** (`bulk_archive`) | Live vehicle positions, operator code, line name, origin/destination stop codes, aimed departure/arrival timestamps | Real-time feed, sampled every 30 min | Primary telemetry input ([Backend/raw_db.py](../Backend/raw_db.py)) |
 | **UK DfT NaPTAN** (`Stops.csv`) | `435,864` official UK public transport stops (`388,184` active, `47,679` inactive, `1` pending) | Periodic national reference | Geocoding, city/locality hierarchy, street names ([Backend/stop.py](../Backend/stop.py)) |
 
 ### Why England & Wales?
@@ -69,20 +69,14 @@ In the official NaPTAN CSV, **`34,096` stops (`7.8%`)** had `NULL` WGS84 `Latitu
 
 ## 4. Sampling Design & Storage Architecture
 
-### Hourly Cross-Sectional Snapshots & Anti-Aliasing
-The median scheduled trip duration in the dataset is **`56 minutes`** (measured across `18,065` trips with complete departure/arrival times). Consequently, an hourly snapshot captures the **instantaneous active fleet stock** currently operating across the network — not a cumulative count of daily departures.
+### 30-Minute Cross-Sectional Snapshots & External Triggering
+The median scheduled trip duration in the dataset is **`56 minutes`** (measured across `18,065` trips with complete departure/arrival times). Sampling every **30 minutes** (`48` snapshots/day) captures the **instantaneous active fleet stock** across both half-hour clockface windows — roughly twice per median trip — giving balanced coverage across high-frequency urban corridors and shorter local services.
 
-Because many UK bus routes operate on **clockface schedules** (e.g., departing on the hour or half-hour), sampling at the exact same minute every day can introduce systematic aliasing on low-frequency rural routes. To mitigate this at zero extra compute cost, [.github/workflows/update_data.yml](../.github/workflows/update_data.yml) rotates the ingestion minute across all four quarters of the hour based on the day of the month (strictly 24 runs/day):
-- Days `1, 5, 9, 13, 17, 21, 25, 29` → `:07`
-- Days `2, 6, 10, 14, 18, 22, 26, 30` → `:22`
-- Days `3, 7, 11, 15, 19, 23, 27, 31` → `:37`
-- Days `4, 8, 12, 16, 20, 24, 28` → `:52`
-
-Over a full month, every day of the week is sampled evenly across all four quarter-hours.
+Because GitHub Actions' native `on: schedule` trigger is best-effort and frequently delays or drops runs under shared queue load (especially when amending monthly data commits), [.github/workflows/update_data.yml](../.github/workflows/update_data.yml) is triggered via GitHub's `workflow_dispatch` REST API from an external cron scheduler every 30 minutes (`:07` and `:37` or `:00` and `:30`), ensuring punctual, gap-free collection.
 
 ### Resilience & Storage Footprint
-- **Monthly Parquet sharding:** `Parquet/history_stations/YYYY-MM.parquet` partitions station history by UTC month (`SMALLINT`/`INTEGER` types, ZSTD compression, sorted by `(city, locality, station, snapshot_ts)`), keeping each shard around `20–25 MB` — well below GitHub's `100 MB` file limit — with automatic pruning beyond the `365-day` (`8,760h`) rolling window.
-- **Monthly Git commits:** Within each UTC month, the workflow amends the month's single data commit (`git commit --amend --no-edit` + `git push --force-with-lease`), keeping repository history compact (~12 data commits/year instead of 8,760).
+- **Monthly Parquet sharding:** `Parquet/history_stations/YYYY-MM.parquet` partitions station history by UTC month (`SMALLINT`/`INTEGER` types, ZSTD compression, sorted by `(city, locality, station, snapshot_ts)`), keeping each shard around `40–50 MB` at 30-minute cadence — well below GitHub's `100 MB` file limit — with automatic pruning beyond the `365-day` (`8,760h`) rolling window.
+- **Monthly Git commits:** Within each UTC month, the workflow amends the month's single data commit (`git commit --amend --no-edit` + `git push --force-with-lease`), keeping repository history compact (~12 data commits/year instead of ~17,500).
 - **Failure protection:** `download_siri_xml` retries transient network errors up to 3 times with backoff (`5s`, `15s`); `MIN_EXPECTED_BUSES = 200` aborts broken/empty feeds while still permitting quiet 03:00 AM and public-holiday snapshots; all Parquet writes use atomic `.tmp.parquet` replacement and schema verification so existing history is never overwritten or corrupted.
 
 ---
@@ -90,7 +84,7 @@ Over a full month, every day of the week is sampled evenly across all four quart
 ## 5. Known Methodological Limitations
 
 1. **Instantaneous stock vs. daily volume:** Metrics reflect concurrent active vehicles at snapshot time, not total scheduled daily journeys or passenger ridership (passenger counts and ticket sales are not published in UK open bus data).
-2. **Short low-frequency routes:** Rural services under 20 minutes running once per hour have a lower detection probability per snapshot than frequent urban services, though the 4-quarter minute rotation removes systematic phase bias over time.
+2. **Short low-frequency routes:** Very short rural services under 15–20 minutes running once per hour can still fall between 30-minute snapshots, though sampling every 30 minutes captures the vast majority of active UK trips (median duration `56 min`).
 3. **Unmatched operator stop codes (~3.5–5%):** Certain long-distance or municipal operators (e.g., National Express `NATX`, Nottingham City Transport `NCTR`) occasionally omit `OriginRef` or use non-NaPTAN codes. Those vehicles remain in national fleet/operator totals (`latest_buses.parquet`) so operators are not erased, and appear under `Unknown` when city-level attributes are absent.
 4. **Greater London administrative hierarchy:** Under NaPTAN's `ParentLocalityName` hierarchy, most Transport for London (`TFLO`) stops map to `London`, while several outer-borough stops retain their local borough/town name (e.g., `Croydon`, `Harrow`, `Hackney`).
 5. **Heterogeneous NaPTAN stop naming:** `CommonName` conventions vary across England and Wales's ~100 local transport authorities (formal interchange names, street names, or landmarks).
