@@ -12,7 +12,7 @@ An end-to-end automated data pipeline and interactive analytics application trac
 
 - **Interactive Station Hub Map (`Folium FastMarkerCluster`):** explores 5,000+ active bus hubs across England and Wales, color-coded across 6 traffic tiers with custom KPI hover cards and a **rectangle draw filter** that dynamically updates every metric, table, and chart below.
 - **Synchronized Dashboard & KPI Grid:** displays active stations, total trip-end activity (departures + arrivals), max distinct lines per hub, and rolling **UK DfT On-Schedule %** (`+5 min` terminus arrival tolerance), paired with a sortable station-level table.
-- **Market Structure & Network Analytics (`Plotly`):**
+- **Market Structure & Network Analytics (`Apache ECharts`):**
   1. **Top 10 Bus Hubs** *(switches automatically to **Top 10 Lines** when filtering a single station)* — stacked horizontal departures/arrivals breakdown.
   2. **Operator Market Share & HHI** — proportional treemap of active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the current geographic selection (`< 1,000` Competitive · `1,000–1,799` Moderately concentrated · `>= 1,800` Highly concentrated).
   3. **Average Traffic by Hour of Day** — unbiased hourly profile in UK local time (`Europe/London`, DST-aware).
@@ -38,7 +38,7 @@ UK DfT BODS SIRI-VM (XML/ZIP)  +  NaPTAN Stops Registry (435,864 stops)
       └── pipeline_runs.parquet              (continuous data quality audit log)
               │
               ▼
-    Frontend/app.py  (Streamlit · Folium · Plotly · DuckDB)
+    Frontend/app.py  (Streamlit · Folium · Apache ECharts · DuckDB)
               │
               ▼
     https://uk-bus-network-analytics.streamlit.app
@@ -73,7 +73,7 @@ uk-bus-network-analytics/
 │   ├── data.py                         # Cached DuckDB analytical queries
 │   ├── map.py                          # Folium FastMarkerCluster map, custom tooltips & box filter
 │   ├── dashboard.py                    # KPI grid & station-level dataframe
-│   └── chart.py                        # 4 theme-aware Plotly analytical charts
+│   └── chart.py                        # 4 theme-aware Apache ECharts analytical charts (SVG)
 ├── Parquet/                            # ZSTD-compressed datasets served directly to the app
 ├── docs/methodology.md                 # Data quality audit, cleaning rules & limitations
 └── requirements.txt

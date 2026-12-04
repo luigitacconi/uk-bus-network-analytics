@@ -1,6 +1,5 @@
 duckdb==2.0.1
 pandas>=2.2.0
 streamlit>=1.68.0
-plotly>=5.24.0
 folium>=0.18.0
 streamlit-folium>=0.24.0
