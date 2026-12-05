@@ -12,6 +12,8 @@ Every day, tens of thousands of buses operate across England and Wales, and the 
 
 This project solves both problems by running an **automated 24/7 zero-cost pipeline** that collects, cleans, and stores snapshots every 30 minutes on a 12-month rolling window, powering a **public interactive web dashboard** that anyone can explore directly in the browser with zero local setup.
 
+![England & Wales Interactive Station Hubs Map](docs/images/map_overview.png)
+
 ---
 
 ## Core Architecture: Automated Zero-Cost Pipeline
@@ -57,7 +59,9 @@ Four distinct, theme-aware visualizations examine the active selection from comp
 - **Average traffic by hour of day** *(24-hour area chart)* — hourly service profile (`00h–23h`, UK local time) highlighting the peak hour with exact hover values.
 - **Route type breakdown** *(donut chart)* — split between **Inter-city**, **Intra-city**, and **Circular** routes, revealing whether an area primarily serves regional commuters or local urban transit.
 
-*(Aggregate weekly findings and dashboard screenshots will be added once the first full 7-day collection window completes.)*
+![Four Synchronized Apache ECharts Visualizations](docs/images/charts_overview.png)
+
+*(Provisional screenshots captured during the initial collection window; weekly aggregate benchmarks and refreshed visuals will be updated after the first 7 full days of collection.)*
 
 ---
 
