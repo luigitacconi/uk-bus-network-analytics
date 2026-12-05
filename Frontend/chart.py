@@ -67,7 +67,7 @@ def _build_stacked_bar_option(source: pd.DataFrame, category_col: str, x_title: 
             "itemHeight": 10,
             "data": ["Departures", "Arrivals"],
         },
-        "grid": {"left": 8, "right": 44, "top": 34, "bottom": 26, "containLabel": True},
+        "grid": {"left": 4, "right": 36, "top": 34, "bottom": 26, "containLabel": True},
         "xAxis": {
             "type": "value",
             "name": x_title,
@@ -80,7 +80,7 @@ def _build_stacked_bar_option(source: pd.DataFrame, category_col: str, x_title: 
             "type": "category",
             "axisTick": {"show": False},
             "axisLine": {"show": False},
-            "axisLabel": {"width": 200, "overflow": "truncate"},
+            "axisLabel": {"width": 135, "overflow": "truncate", "fontSize": 11},
         },
         "series": [
             {

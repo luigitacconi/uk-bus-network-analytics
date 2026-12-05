@@ -4,56 +4,68 @@
 
 **Live App:** https://uk-bus-network-analytics.streamlit.app
 
-An end-to-end automated data pipeline and interactive analytics application tracking bus station hubs across England and Wales. Every 30 minutes, GitHub Actions (triggered via external cron dispatch) ingests the official UK Department for Transport (DfT) **BODS SIRI-VM** live vehicle feed, enriches and cleans it against the national **NaPTAN** stop registry using in-memory **DuckDB**, writes compressed **Parquet** snapshots on a 12-month rolling window, and feeds a live **Streamlit** explorer.
+---
+
+## What This Project Does & Why
+
+Every day, tens of thousands of buses operate across England and Wales, and the UK Department for Transport (DfT) publishes their live GPS telemetry alongside the national stop registry as open data. In raw form, however, these feeds contain real-world anomalies (missing or corrupted coordinates, decommissioned stops, station names split across individual bays) and **have no historical memory** — each minute overwrites the previous snapshot.
+
+This project solves both problems by running an **automated 24/7 zero-cost pipeline** that collects, cleans, and stores snapshots every 30 minutes on a 12-month rolling window, powering a **public interactive web dashboard** that anyone can explore directly in the browser with zero local setup.
 
 ---
 
-## Key Capabilities
+## Core Architecture: Automated Zero-Cost Pipeline
 
-- **Interactive Station Hub Map (`Folium FastMarkerCluster`):** explores 5,000+ active bus hubs across England and Wales, color-coded across 6 traffic tiers with custom KPI hover cards and a **rectangle draw filter** that dynamically updates every metric, table, and chart below.
-- **Synchronized Dashboard & KPI Grid:** displays active stations, total trip-end activity (departures + arrivals), max distinct lines per hub, and rolling **UK DfT On-Schedule %** (`+5 min` terminus arrival tolerance), paired with a sortable station-level table.
-- **Market Structure & Network Analytics (`Apache ECharts`):**
-  1. **Top 10 Bus Hubs** *(switches automatically to **Top 10 Lines** when filtering a single station)* — stacked horizontal departures/arrivals breakdown.
-  2. **Operator Market Share & HHI** — proportional treemap of active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the current geographic selection (`< 1,000` Competitive · `1,000–1,799` Moderately concentrated · `>= 1,800` Highly concentrated).
-  3. **Average Traffic by Hour of Day** — unbiased hourly profile in UK local time (`Europe/London`, DST-aware).
-  4. **Route Type Breakdown** — donut split separating **Inter-city**, **Intra-city**, and **Circular** routes.
-- **Shareable Filtered Views:** sidebar filters (`Active buses only`, traffic tier, cities, streets, stations) are bound to URL query parameters so any filtered city or hub view can be bookmarked or shared directly.
-
----
-
-## Architecture
+A central goal of this project was proving that a real, continuously updating analytics pipeline can run **without paid cloud servers or always-on databases**, engineered specifically to stay within free-tier compute, storage, and memory limits:
 
 ```text
-UK DfT BODS SIRI-VM (XML/ZIP)  +  NaPTAN Stops Registry (435,864 stops)
-              │
-              ▼  GitHub Actions (every 30 min via external cron dispatch)
-    Backend/run.py  (Python + DuckDB in-memory)
-              │
-              ▼  Atomic ZSTD Parquet updates (1 monthly Git commit)
-    Parquet/
-      ├── stops_lookup.parquet               (static, OSGB36 → WGS84 recovered)
-      ├── latest_buses.parquet               (latest cleaned vehicle snapshot)
-      ├── history_stations/YYYY-MM.parquet   (monthly shards, 12-month rolling)
-      ├── history_fleet.parquet              (city × operator hourly history)
-      └── pipeline_runs.parquet              (continuous data quality audit log)
-              │
-              ▼
-    Frontend/app.py  (Streamlit · Folium · Apache ECharts · DuckDB)
-              │
-              ▼
-    https://uk-bus-network-analytics.streamlit.app
+cron-job.org (every 30 min) ─► GitHub Actions (Python + DuckDB ETL) ─► Parquet Archive (GitHub) ─► Streamlit Cloud (Public URL)
 ```
+
+- **Punctual 30-minute ingestion (`cron-job.org` → GitHub Actions):** rather than relying on GitHub's native best-effort cron scheduler (which frequently delays or drops hourly runs), an external free scheduler sends an exact `POST` trigger to GitHub's `workflow_dispatch` API every 30 minutes, executing **48 automated snapshots per day** in ~28 seconds each.
+- **In-memory cleaning & enrichment (`Python + DuckDB`):** each run downloads and decompresses the live BODS archive in RAM, joins it against the `435,864` official NaPTAN stops, and fixes real anomalies uncovered during data auditing:
+  - recovered all **`34,096` stops (`7.8%`)** missing GPS coordinates in the official registry (including entire cities such as **Norwich, Cambridge, and Peterborough**) by converting British National Grid (`OSGB36`) coordinates to global GPS (`WGS84`) → **`0` missing coordinates**;
+  - consolidated fragmented bay/stand names (`Stand`, `Bay`, `Platform`) and keyed hubs on `(city, locality, station)`, eliminating cross-town coordinate collisions up to 37 km;
+  - separated active in-service buses (`fresh_5m`) from vehicles parked at depots with stale GPS (~22%) and filtered schedule arrival outliers;
+  - built-in resilience against source outages: 3x network retries with exponential backoff, a minimum safety threshold (`200` buses), schema checks, and atomic `.tmp.parquet` writes so existing history is never corrupted.
+- **Lightweight 12-month storage (`Parquet` + 1 commit/month):** station history is partitioned into monthly ZSTD-compressed files (`history_stations/YYYY-MM.parquet`) with automatic pruning beyond 365 days. The workflow amends **a single commit per month**, preventing Git history bloat and keeping every file safely under GitHub's 100 MB limit.
+- **Automatic public hosting (`Streamlit Community Cloud`):** the web app reads updated Parquet files directly from the repository with bounded background caching (~100–150 MB RAM footprint) and refreshes automatically as new snapshots arrive.
+
+**Full technical documentation:**
+- **[docs/architecture.md](docs/architecture.md)** — end-to-end system design, module roles, Parquet layout, Git commit hygiene, and memory optimization.
+- **[docs/methodology.md](docs/methodology.md)** — data quality audit, cleaning rules, metric definitions, sampling design, and known limitations.
 
 ---
 
-## Data Engineering Highlights
+## Exploring the App: Synchronized Map, Dashboard & 4 Charts
 
-Full technical details, audit metrics, and methodological caveats are documented in [docs/methodology.md](docs/methodology.md).
+The interface connects **three synchronized layers**: every filter selected in the sidebar *(automatically reflected in the URL for shareable views such as `?cities=Manchester`)* or every area drawn on the map instantly recalculates every metric, table row, and chart below.
 
-- **Zero missing coordinates in NaPTAN:** recovered all `34,096` stops (`7.8%`) missing WGS84 latitude/longitude (including Norwich, Cambridge, and Peterborough) via vectorized **OSGB36 Easting/Northing → WGS84** Helmert conversion in [Backend/stop.py](Backend/stop.py).
-- **Hub disambiguation (`0` coordinate collisions > 1 km):** keyed hubs on `(city, locality, station)` and applied a strict stand/bay/platform normalizer (`clean_stop`), eliminating cross-town merges up to 37 km while preserving real place names (*Torbay*, *Colwyn Bay*, *Bay Horse*).
-- **High-resolution 30-minute sampling (48 snapshots/day):** triggered via the GitHub `workflow_dispatch` API from an external cron scheduler, eliminating native GitHub Actions cron queue drops and capturing shorter urban/rural routes alongside the 56-minute median UK trip duration.
-- **Storage & Git hygiene:** monthly Parquet sharding keeps every file well under GitHub's 100 MB limit, atomic `.tmp.parquet` replacements and minimum-row safety guards protect history during feed outages, and monthly commit amending keeps Git history compact (~12 commits/year).
+### 1. Interactive Hub Map (Starting Point)
+Move seamlessly from a national view of **5,000+ active hubs** down to a single local terminus:
+- **6 color-coded traffic tiers** (from 1–6 buses up to 336+ buses) with dynamic clustering that expands smoothly as you zoom in.
+- **KPI hover cards** on every station displaying area, street, total activity (departures/arrivals), active lines, and operators.
+- **Rectangle box filter directly on the map:** draw a box around any city, transport corridor, or neighborhood and the entire page — KPIs, table, and all four charts — immediately updates to analyze **only the stations inside that selection**.
+
+### 2. Dashboard (6 KPIs & Station Table)
+Directly below the map, the collapsible **Dashboard** panel summarizes the current selection with **6 KPIs** (*Stations, Total activity, Departures, Arrivals, Max lines*, and *On-schedule %* under the UK DfT `+5 min` standard) alongside a **sortable station-level table**.
+
+### 3. Four Analytical Charts (`Apache ECharts SVG`)
+Four distinct, theme-aware visualizations examine the active selection from complementary angles:
+- **Top 10 bus hubs** *(stacked horizontal bars)* — busiest stations split into departures and arrivals; when isolating a **single station**, it switches automatically to **Top 10 lines** serving that hub.
+- **Operator market share & HHI** *(treemap)* — market share across active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the selection, contrasting a fragmented national market (~300 operators, *Competitive*) against individual cities dominated by a single local operator (*Highly concentrated*).
+- **Average traffic by hour of day** *(24-hour area chart)* — hourly service profile (`00h–23h`, UK local time) highlighting the peak hour with exact hover values.
+- **Route type breakdown** *(donut chart)* — split between **Inter-city**, **Intra-city**, and **Circular** routes, revealing whether an area primarily serves regional commuters or local urban transit.
+
+*(Aggregate weekly findings and dashboard screenshots will be added once the first full 7-day collection window completes.)*
+
+---
+
+## Key Outcomes
+
+- **Autonomous 24/7 operation at €0/month:** 48 snapshots/day collected and published continuously with zero manual intervention or infrastructure bills.
+- **Verified data quality:** `0` missing stop coordinates across `435,864` official stops, `0` cross-town hub collisions above 1 km, and fail-safe protection against upstream feed outages.
+- **Instant accessibility:** lightweight public web app shareable via a single URL, including pre-filtered city or station views.
 
 ---
 
@@ -61,21 +73,23 @@ Full technical details, audit metrics, and methodological caveats are documented
 
 ```text
 uk-bus-network-analytics/
-├── .github/workflows/update_data.yml   # Hourly automated ingestion & monthly commit workflow
-├── .streamlit/config.toml              # Claret & Slate Light/Dark editorial theme
+├── .github/workflows/update_data.yml   # Automated ingestion & monthly commit workflow
+├── .streamlit/config.toml              # Claret & Slate Light/Dark theme
 ├── Backend/
-│   ├── stop.py                         # NaPTAN CSV loader + OSGB36 → WGS84 converter
+│   ├── stop.py                         # NaPTAN loader + OSGB36 → WGS84 converter
 │   ├── raw_db.py                       # BODS SIRI-VM downloader (retry + backoff) & XML parser
 │   ├── clean_db.py                     # DuckDB cleaning rules, hub aggregation & Parquet writer
-│   └── run.py                          # Pipeline orchestrator with safety guards
+│   └── run.py                          # Fail-fast pipeline orchestrator
 ├── Frontend/
 │   ├── app.py                          # Streamlit entrypoint & URL-synced sidebar filters
 │   ├── data.py                         # Cached DuckDB analytical queries
-│   ├── map.py                          # Folium FastMarkerCluster map, custom tooltips & box filter
-│   ├── dashboard.py                    # KPI grid & station-level dataframe
-│   └── chart.py                        # 4 theme-aware Apache ECharts analytical charts (SVG)
+│   ├── map.py                          # Folium FastMarkerCluster map, KPI tooltips & box filter
+│   ├── dashboard.py                    # 6-KPI grid & station dataframe
+│   └── chart.py                        # 4 Apache ECharts SVG visualizations
 ├── Parquet/                            # ZSTD-compressed datasets served directly to the app
-├── docs/methodology.md                 # Data quality audit, cleaning rules & limitations
+├── docs/
+│   ├── architecture.md                 # System design, Parquet layout & automation
+│   └── methodology.md                  # Data quality audit, metrics & limitations
 └── requirements.txt
 ```
 
