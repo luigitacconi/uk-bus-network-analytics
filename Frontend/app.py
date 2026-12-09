@@ -67,7 +67,7 @@ with st.sidebar:
         bind="query-params",
     )
     min_traffic = TRAFFIC_OPTIONS[selected_traffic]
-    df_traffic = stations_all[stations_all["activity"] >= min_traffic].copy()
+    df_traffic = stations_all[stations_all["activity"] >= min_traffic]
 
     city_options = sorted(df_traffic.loc[df_traffic["city"] != "Unknown", "city"].unique().tolist())
     selected_cities = st.multiselect(
@@ -87,10 +87,9 @@ with st.sidebar:
         bind="query-params",
         placeholder="All streets",
     )
-    df_street = df_city if not selected_streets else df_city[df_city["street"].isin(selected_streets)].copy()
+    df_street = (df_city if not selected_streets else df_city[df_city["street"].isin(selected_streets)]).copy()
 
     # Disambiguate station picker with locality/city so "Bus Station" never mixes 130 cities
-    df_street = df_street.copy()
     df_street["station_picker"] = [
         f"{r.station} — {r.locality}, {r.city}" if r.locality != r.city else f"{r.station} — {r.city}"
         for r in df_street.itertuples(index=False)
@@ -104,7 +103,6 @@ with st.sidebar:
         placeholder="All stations",
     )
     filtered = df_street if not selected_stations_sb else df_street[df_street["station_picker"].isin(selected_stations_sb)]
-    filtered = filtered.copy()
 
     has_active_filters = (
         (not fresh_only)

@@ -1,15 +1,11 @@
-from pathlib import Path
-
 import duckdb
 import numpy as np
 import pandas as pd
 
-NAPTAN_URL = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=CSV"
+from clean_db import BASE_DIR, PARQUET_DIR, STOPS_PARQUET
 
-PATH = Path(__file__).absolute().parent.parent
-CSV = PATH / "CSV" / "Stops.csv"
-PARQUET_DIR = PATH / "Parquet"
-STOPS_PARQUET = PARQUET_DIR / "stops_lookup.parquet"
+NAPTAN_URL = "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=CSV"
+CSV = BASE_DIR / "CSV" / "Stops.csv"
 
 COLS = [
     "ATCOCode",
@@ -97,7 +93,7 @@ def osgb36_to_wgs84(easting: np.ndarray, northing: np.ndarray):
     return np.round(np.degrees(lat_wgs), 6), np.round(np.degrees(lon_wgs), 6)
 
 
-def carica_stop_parquet():
+def build_stops_parquet():
     PARQUET_DIR.mkdir(parents=True, exist_ok=True)
     source = CSV if CSV.exists() else NAPTAN_URL
     df = pd.read_csv(source, usecols=COLS, dtype=str)
@@ -118,7 +114,7 @@ def carica_stop_parquet():
     df["Longitude"] = lon_num
 
     with duckdb.connect() as conn:
-        risultato = conn.sql("""
+        cleaned_stops = conn.sql("""
             WITH base AS (
                 SELECT
                     TRIM(ATCOCode) AS ATCOCode,
@@ -161,9 +157,9 @@ def carica_stop_parquet():
                 Longitude
             FROM base
         """)
-        risultato.write_parquet(str(STOPS_PARQUET), compression="zstd")
+        cleaned_stops.write_parquet(str(STOPS_PARQUET), compression="zstd")
 
 
 if __name__ == "__main__":
-    carica_stop_parquet()
-    print("[OK] carica_stop_parquet")
+    build_stops_parquet()
+    print("[OK] build_stops_parquet")

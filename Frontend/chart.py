@@ -35,9 +35,9 @@ HHI_HELP = (
 )
 
 ROUTE_HELP = (
-    "Inter-city: origin and destination are in different cities. "
-    "Intra-city: different hubs within the same city. "
-    "Circular: route starts and ends at the same hub."
+    "Inter-city: different origin/destination cities at least 5 km apart. "
+    "Intra-city: same city or short hops under 5 km. "
+    "Circular: starts and ends at the exact same hub (city, locality, station). Excludes buses with unknown cities."
 )
 
 
@@ -203,7 +203,7 @@ def _build_hourly_option(hourly_df: pd.DataFrame, is_dark: bool) -> dict:
         "name": "Avg Activity",
         "type": "line",
         "smooth": 0.25,
-        "connectNulls": True,
+        "connectNulls": False,
         "showSymbol": n_recorded <= 12,
         "symbolSize": 7,
         "lineStyle": {"width": 2.8, "color": line_color},
@@ -228,34 +228,37 @@ def _build_hourly_option(hourly_df: pd.DataFrame, is_dark: bool) -> dict:
         },
     }
 
-    return {
-        "dataset": {"source": source},
-        "tooltip": {
-            "trigger": "axis",
-            "axisPointer": {"type": "line"},
-            "valueFormatter": tt_formatter,
+    return (
+        {
+            "dataset": {"source": source},
+            "tooltip": {
+                "trigger": "axis",
+                "axisPointer": {"type": "line"},
+                "valueFormatter": tt_formatter,
+            },
+            "grid": {"left": 14, "right": 16, "top": 42, "bottom": 26, "containLabel": True},
+            "xAxis": {
+                "type": "category",
+                "boundaryGap": False,
+                "name": "Hour of day (UK)",
+                "nameLocation": "middle",
+                "nameGap": 22,
+                "axisTick": {"show": False},
+                "axisLabel": {"interval": "auto", "fontSize": 11},
+            },
+            "yAxis": {
+                "type": "value",
+                "name": "Avg Activity",
+                "nameLocation": "end",
+                "nameGap": 14,
+                "nameTextStyle": {"align": "left", "padding": [0, 0, 0, -24]},
+                "axisLabel": {"formatter": y_formatter},
+                "splitLine": {"lineStyle": {"opacity": 0.45}},
+            },
+            "series": [main_series],
         },
-        "grid": {"left": 14, "right": 16, "top": 42, "bottom": 26, "containLabel": True},
-        "xAxis": {
-            "type": "category",
-            "boundaryGap": False,
-            "name": "Hour of day (UK)",
-            "nameLocation": "middle",
-            "nameGap": 22,
-            "axisTick": {"show": False},
-            "axisLabel": {"interval": "auto", "fontSize": 11},
-        },
-        "yAxis": {
-            "type": "value",
-            "name": "Avg Activity",
-            "nameLocation": "end",
-            "nameGap": 14,
-            "nameTextStyle": {"align": "left", "padding": [0, 0, 0, -24]},
-            "axisLabel": {"formatter": y_formatter},
-            "splitLine": {"lineStyle": {"opacity": 0.45}},
-        },
-        "series": [main_series],
-    }
+        peak_hr,
+    )
 
 
 def _build_donut_option(route_types_df: pd.DataFrame) -> dict:
@@ -274,7 +277,7 @@ def _build_donut_option(route_types_df: pd.DataFrame) -> dict:
                 "fontWeight": 700,
                 "fontSize": 13,
             },
-            "tooltip": {"formatter": f"{r.route_type}: {int(r.buses):,} routes ({r.share_pct:.1f}%)"},
+            "tooltip": {"formatter": f"{r.route_type}: {int(r.buses):,} buses ({r.share_pct:.1f}%)"},
         }
         for r in route_types_df.itertuples(index=False)
     ]
@@ -290,7 +293,7 @@ def _build_donut_option(route_types_df: pd.DataFrame) -> dict:
         },
         "title": {
             "text": f"{total_routes:,}",
-            "subtext": "Active routes",
+            "subtext": "Active buses",
             "left": "center",
             "top": "45%",
             "textStyle": {"fontSize": 22, "fontWeight": 650},
@@ -322,7 +325,7 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
     operators_df, hhi, total_operators, lines_df, route_types_df = load_selection_details(
         fresh_only, station_keys=station_keys, single_station_key=single_station_key
     )
-    hourly_df, _ = load_hourly_profile(fresh_only, station_keys=station_keys)
+    hourly_df = load_hourly_profile(fresh_only, station_keys=station_keys)
 
     # --- ROW 1: Chart 1 (Stacked Bar: Hubs/Lines) & Chart 2 (Treemap: Operator Market Share + HHI) ---
     row1_left, row1_right = st.columns(2)
@@ -409,11 +412,15 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
         with st.container(border=True, height="stretch"):
             st.subheader("Average traffic by hour of day", icon=":material/schedule:", anchor=False)
             if not hourly_df.empty:
-                st.caption("Hourly average in UK local time · hover any hour for exact values.")
-                peak_idx = int(hourly_df["avg_buses"].idxmax())
-                peak_hr = int(hourly_df.loc[peak_idx, "uk_hour"])
+                hourly_caption = (
+                    "Hourly average in UK local time · hover any hour for exact values."
+                    if fresh_only
+                    else "Hourly average in UK local time · includes parked vehicles (last 24h GPS)."
+                )
+                st.caption(hourly_caption)
+                hourly_option, peak_hr = _build_hourly_option(hourly_df, is_dark)
                 st.echarts_chart(
-                    _build_hourly_option(hourly_df, is_dark),
+                    hourly_option,
                     height=360,
                     renderer="svg",
                     alt=f"Average hourly bus activity in UK local time, peaking around {peak_hr:02d}:00.",

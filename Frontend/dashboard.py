@@ -2,8 +2,8 @@ import streamlit as st
 
 
 def render_dashboard(view_df):
-    valid_arr = int(view_df["valid_arrivals_90d"].sum())
-    on_time_arr = int(view_df["on_time_90d"].sum())
+    valid_arr = int(view_df["valid_arrivals_hist"].sum())
+    on_time_arr = int(view_df["on_time_hist"].sum())
     on_schedule_kpi = f"{(100.0 * on_time_arr / valid_arr):.1f}%" if valid_arr > 0 else "N/A"
 
     exp = st.expander(
@@ -42,13 +42,13 @@ def render_dashboard(view_df):
                     height="stretch",
                 )
                 st.metric(
-                    "On-schedule",
+                    "Not overdue (+5m)",
                     on_schedule_kpi,
                     border=True,
                     height="stretch",
                     help=(
-                        "UK DfT +5 min threshold: % of tracked arriving buses not running >5 min "
-                        "past scheduled terminus arrival (12-month rolling)"
+                        "Share of tracked non-stale buses not running >5 min past scheduled "
+                        "terminus arrival (includes buses still en route; rolling 12-month history)"
                     ),
                 )
 
@@ -86,10 +86,10 @@ def render_dashboard(view_df):
                         "Operators", help="Distinct bus operators serving this hub", format="%d"
                     ),
                     "punctuality_pct": st.column_config.NumberColumn(
-                        "On-Schedule %",
+                        "Not Overdue %",
                         help=(
-                            "UK DfT +5 min threshold: % of tracked arriving buses not running >5 min "
-                            "past scheduled terminus arrival (12-month rolling)"
+                            "Share of tracked non-stale buses not running >5 min past scheduled "
+                            "terminus arrival (includes buses still en route; rolling 12-month history)"
                         ),
                         format="%.1f%%",
                     ),

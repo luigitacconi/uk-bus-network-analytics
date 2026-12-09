@@ -4,7 +4,6 @@ BASE_DIR = Path(__file__).absolute().parent.parent
 PARQUET_DIR = BASE_DIR / "Parquet"
 STOPS_PARQUET = PARQUET_DIR / "stops_lookup.parquet"
 LATEST_PARQUET = PARQUET_DIR / "latest_buses.parquet"
-HISTORY_PARQUET = PARQUET_DIR / "history_fleet.parquet"
 STATIONS_DIR = PARQUET_DIR / "history_stations"
 RUNS_PARQUET = PARQUET_DIR / "pipeline_runs.parquet"
 
@@ -13,7 +12,7 @@ ONTIME_TOLERANCE_MIN = 5   # Official UK DfT bus punctuality threshold (+5 min)
 MIN_EXPECTED_BUSES = 200   # Safety guard: catches outages/empty feeds without aborting quiet 3am/holiday runs
 
 
-def append_parquet(con, new_table, target_path, order_by, keep_hours=None):
+def append_parquet(con, new_table, target_path, order_by):
     stats = con.sql(f"SELECT COUNT(*), MAX(snapshot_ts) FROM {new_table}").fetchall()[0]
     row_count, max_ts = stats[0], stats[1]
     if row_count == 0 or max_ts is None:
@@ -24,22 +23,17 @@ def append_parquet(con, new_table, target_path, order_by, keep_hours=None):
 
     if target_path.exists():
         old_data = con.read_parquet(str(target_path))
-        old_cols = old_data.columns
-        new_cols = con.table(new_table).columns
-        if old_cols != new_cols:
+        new_rel = con.table(new_table)
+        if old_data.columns != new_rel.columns or old_data.types != new_rel.types:
             raise RuntimeError(
-                f"Schema mismatch on {target_path.name}: existing={old_cols} vs new={new_cols}"
+                f"Schema mismatch on {target_path.name}: "
+                f"existing={list(zip(old_data.columns, old_data.types))} "
+                f"vs new={list(zip(new_rel.columns, new_rel.types))}"
             )
 
-        date_filter = (
-            f"AND snapshot_ts >= (SELECT MAX(snapshot_ts) FROM {new_table}) - INTERVAL '{keep_hours} hours'"
-            if keep_hours is not None
-            else ""
-        )
         merged = con.sql(f"""
             SELECT * FROM old_data
             WHERE snapshot_ts IS DISTINCT FROM (SELECT MAX(snapshot_ts) FROM {new_table})
-            {date_filter}
             UNION ALL
             SELECT * FROM {new_table}
             ORDER BY {order_by}
@@ -71,10 +65,17 @@ def build_clean_buses(con, raw_df):
             CASE
                 WHEN c IS NULL OR LOWER(TRIM(c)) IN ('', '(needs entering)') THEN NULL
                 WHEN LOWER(TRIM(c)) = 'barrow-in-furness' THEN 'Barrow-in-Furness'
+                WHEN LOWER(TRIM(c)) IN ('barton upon humber', 'barton-upon-humber') THEN 'Barton-upon-Humber'
+                WHEN LOWER(TRIM(c)) IN ('berwick upon tweed', 'berwick-upon-tweed') THEN 'Berwick-upon-Tweed'
+                WHEN LOWER(TRIM(c)) IN ('bishops stortford', 'bishop''s stortford') THEN 'Bishop''s Stortford'
+                WHEN LOWER(TRIM(c)) = 'morpeth' THEN 'Morpeth'
+                WHEN LOWER(TRIM(c)) IN ('newton le willows', 'newton-le-willows') THEN 'Newton-le-Willows'
+                WHEN LOWER(TRIM(c)) = 'rawtenstall' THEN 'Rawtenstall'
+                WHEN LOWER(TRIM(c)) IN ('walton on thames', 'walton-on-thames') THEN 'Walton-on-Thames'
                 ELSE REPLACE(
                     REGEXP_REPLACE(
                         CASE
-                            WHEN c = UPPER(c) AND LENGTH(c) > 2
+                            WHEN c = UPPER(c) AND LENGTH(c) > 4
                             THEN list_aggregate(
                                 list_transform(
                                     string_split(LOWER(c), ' '),
@@ -92,7 +93,7 @@ def build_clean_buses(con, raw_df):
         );
     """)
 
-    # Strict stand/bay/platform stripper: requires space before keyword + short alphanumeric code
+    # Strict stand/bay/platform/stop stripper: case-insensitive, handles single-letter & numeric codes
     # (never mangles real names like Torbay Road, Rosebay Avenue, Colwyn Bay, or Bay Horse)
     con.execute("""
         CREATE OR REPLACE TEMP MACRO clean_stop(s) AS (
@@ -108,7 +109,7 @@ def build_clean_buses(con, raw_df):
                                             REGEXP_REPLACE(TRIM(s), '\\s+', ' ', 'g'),
                                             '\\s+\\((Stand|Bay|Platform|Stop|Stance)\\s+[A-Za-z0-9]{1,3}\\)$', '', 'i'
                                         ),
-                                        '\\s+-?\\s*(Stand|Bay|Platform|Stance)\\s+[A-Z]?\\d{1,2}[A-Z]?$', ''
+                                        '\\s+-?\\s*(Stand|Bay|Platform|Stance|Stop)\\s+([A-Za-z]|[A-Za-z]?\\d{1,2}[A-Za-z]?)$', '', 'i'
                                     ),
                                     '\\bbus stn\\b', 'Bus Station', 'i'
                                 ),
@@ -210,10 +211,12 @@ def build_clean_buses(con, raw_df):
                     WHEN date_diff('second', t.recorded_at, ref.snapshot_ts) <= 900 THEN 'recent_15m'
                     ELSE 'stale_15m+'
                 END AS gps_freshness,
-                -- Consistent England & Wales BODS bounds (excludes Dublin/Ireland and voluntary Aberdeen enclave)
+                -- England & Wales BODS scope (excludes Ireland/Dublin and Scottish ATCO 6xx stops)
                 (
                     t.latitude BETWEEN 49.8 AND 55.82
                     AND t.longitude BETWEEN -5.8 AND 1.85
+                    AND LEFT(COALESCE(t.origin_ref, ''), 1) <> '6'
+                    AND LEFT(COALESCE(t.destination_ref, ''), 1) <> '6'
                 ) AS in_gb_scope,
                 CASE
                     WHEN t.destination_aimed_arrival IS NOT NULL
@@ -285,35 +288,6 @@ def build_clean_buses(con, raw_df):
     con.table("clean_buses").write_parquet(str(tmp_latest), compression="zstd")
     tmp_latest.replace(LATEST_PARQUET)
     return clean_count
-
-
-def update_fleet_history(con):
-    con.execute(f"""
-        CREATE OR REPLACE TEMP TABLE new_history AS
-        SELECT
-            snapshot_ts,
-            origin_city,
-            operator_ref,
-            CAST(COUNT(*) AS INTEGER) AS total_buses,
-            CAST(COUNT(*) FILTER (WHERE gps_freshness = 'fresh_5m') AS INTEGER) AS fresh_buses,
-            CAST(COUNT(*) FILTER (WHERE gps_freshness = 'recent_15m') AS INTEGER) AS recent_buses,
-            CAST(COUNT(*) FILTER (WHERE gps_freshness = 'stale_15m+') AS INTEGER) AS stale_buses,
-            CAST(COUNT(DISTINCT line_name) AS SMALLINT) AS active_lines,
-            CAST(ROUND(SUM(gps_age_min), 1) AS DOUBLE) AS sum_gps_age_min,
-            CAST(COUNT(min_vs_aimed_arrival) AS INTEGER) AS valid_arrival_buses,
-            CAST(COUNT(min_vs_aimed_arrival) FILTER (WHERE min_vs_aimed_arrival <= {ONTIME_TOLERANCE_MIN}) AS INTEGER) AS on_time_arrivals,
-            CAST(ROUND(COALESCE(SUM(min_vs_aimed_arrival), 0), 1) AS DOUBLE) AS sum_min_vs_arrival,
-            CAST(COUNT(*) FILTER (WHERE is_schedule_outlier) AS INTEGER) AS schedule_outliers
-        FROM clean_buses
-        GROUP BY snapshot_ts, origin_city, operator_ref;
-    """)
-    append_parquet(
-        con,
-        "new_history",
-        HISTORY_PARQUET,
-        order_by="origin_city, operator_ref, snapshot_ts",
-        keep_hours=RETENTION_HOURS,
-    )
 
 
 def update_stations_history(con):
@@ -393,7 +367,6 @@ def update_stations_history(con):
         "new_stations",
         shard_path,
         order_by="city, locality, station, snapshot_ts",
-        keep_hours=RETENTION_HOURS,
     )
     prune_old_station_shards(con, max_ts)
 

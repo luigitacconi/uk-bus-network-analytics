@@ -28,10 +28,10 @@ cron-job.org (every 30 min) ─► GitHub Actions (Python + DuckDB ETL) ─► P
 - **In-memory cleaning & enrichment (`Python + DuckDB`):** each run downloads and decompresses the live BODS archive in RAM, joins it against the `435,864` official NaPTAN stops, and fixes real anomalies uncovered during data auditing:
   - recovered all **`34,096` stops (`7.8%`)** missing GPS coordinates in the official registry (including entire cities such as **Norwich, Cambridge, and Peterborough**) by converting British National Grid (`OSGB36`) coordinates to global GPS (`WGS84`) → **`0` missing coordinates**;
   - consolidated fragmented bay/stand names (`Stand`, `Bay`, `Platform`) and keyed hubs on `(city, locality, station)`, eliminating cross-town coordinate collisions up to 37 km;
-  - separated active in-service buses (`fresh_5m`) from vehicles parked at depots with stale GPS (~22%) and filtered schedule arrival outliers;
+  - separated active in-service buses (`fresh_5m`) from vehicles parked at depots with stale GPS (`~23–24%` during daytime, `~51%` averaged across 24h) and filtered schedule arrival outliers (`[-120, +120]` min);
   - built-in resilience against source outages: 3x network retries with exponential backoff, a minimum safety threshold (`200` buses), schema checks, and atomic `.tmp.parquet` writes so existing history is never corrupted.
-- **Lightweight 12-month storage (`Parquet` + 1 commit/month):** station history is partitioned into monthly ZSTD-compressed files (`history_stations/YYYY-MM.parquet`) with automatic pruning beyond 365 days. The workflow amends **a single commit per month**, preventing Git history bloat and keeping every file safely under GitHub's 100 MB limit.
-- **Automatic public hosting (`Streamlit Community Cloud`):** the web app reads updated Parquet files directly from the repository with bounded background caching (~100–150 MB RAM footprint) and refreshes automatically as new snapshots arrive.
+- **Lightweight 12-month storage (`Parquet` + monthly commit amending):** station history is partitioned into monthly ZSTD-compressed files (`history_stations/YYYY-MM.parquet`) with automatic pruning beyond 12 months. The workflow amends its consecutive monthly data commit, preventing Git history bloat and keeping every file safely under GitHub's 100 MB limit.
+- **Automatic public hosting (`Streamlit Community Cloud`):** the web app reads updated Parquet files directly from the repository with bounded background caching tuned for free-tier RAM and refreshes automatically as new snapshots arrive.
 
 **Full technical documentation:**
 - **[docs/architecture.md](docs/architecture.md)** — end-to-end system design, module roles, Parquet layout, Git commit hygiene, and memory optimization.
@@ -44,20 +44,20 @@ cron-job.org (every 30 min) ─► GitHub Actions (Python + DuckDB ETL) ─► P
 The interface connects **three synchronized layers**: every filter selected in the sidebar *(automatically reflected in the URL for shareable views such as `?cities=Manchester`)* or every area drawn on the map instantly recalculates every metric, table row, and chart below.
 
 ### 1. Interactive Hub Map (Starting Point)
-Move seamlessly from a national view of **5,000+ active hubs** down to a single local terminus:
+Move seamlessly from a national view of **up to 5,500+ daytime active hubs** down to a single local terminus:
 - **6 color-coded traffic tiers** (from 1–6 buses up to 336+ buses) with dynamic clustering that expands smoothly as you zoom in.
 - **KPI hover cards** on every station displaying area, street, total activity (departures/arrivals), active lines, and operators.
 - **Rectangle box filter directly on the map:** draw a box around any city, transport corridor, or neighborhood and the entire page — KPIs, table, and all four charts — immediately updates to analyze **only the stations inside that selection**.
 
 ### 2. Dashboard (6 KPIs & Station Table)
-Directly below the map, the collapsible **Dashboard** panel summarizes the current selection with **6 KPIs** (*Stations, Total activity, Departures, Arrivals, Max lines*, and *On-schedule %* under the UK DfT `+5 min` standard) alongside a **sortable station-level table**.
+Directly below the map, the collapsible **Dashboard** panel summarizes the current selection with **6 KPIs** (*Stations, Total activity, Departures, Arrivals, Max lines*, and *Not overdue (+5m)* — the share of tracked arriving buses not running >5 min past scheduled terminus arrival) alongside a **sortable station-level table**.
 
 ### 3. Four Analytical Charts (`Apache ECharts SVG`)
 Four distinct, theme-aware visualizations examine the active selection from complementary angles:
 - **Top 10 bus hubs** *(stacked horizontal bars)* — busiest stations split into departures and arrivals; when isolating a **single station**, it switches automatically to **Top 10 lines** serving that hub.
-- **Operator market share & HHI** *(treemap)* — market share across active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the selection, contrasting a fragmented national market (~300 operators, *Competitive*) against individual cities dominated by a single local operator (*Highly concentrated*).
+- **Operator market share & HHI** *(treemap)* — market share across active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the selection, contrasting a broad national market (~260–310 active operators) against individual cities dominated by a single local operator (*Highly concentrated*).
 - **Average traffic by hour of day** *(24-hour area chart)* — hourly service profile (`00h–23h`, UK local time) highlighting the peak hour with exact hover values.
-- **Route type breakdown** *(donut chart)* — split between **Inter-city**, **Intra-city**, and **Circular** routes, revealing whether an area primarily serves regional commuters or local urban transit.
+- **Route type breakdown** *(donut chart)* — splits active buses between **Inter-city** (different cities ≥ 5 km apart), **Intra-city** (same city or < 5 km), and **Circular** (same hub), revealing whether an area primarily serves regional commuters or local urban transit.
 
 ![Four Synchronized Apache ECharts Visualizations](docs/images/charts_overview.png)
 
@@ -93,7 +93,9 @@ uk-bus-network-analytics/
 ├── Parquet/                            # ZSTD-compressed datasets served directly to the app
 ├── docs/
 │   ├── architecture.md                 # System design, Parquet layout & automation
-│   └── methodology.md                  # Data quality audit, metrics & limitations
+│   ├── methodology.md                  # Data quality audit, metrics & limitations
+│   └── images/                         # Dashboard screenshots for README
+├── LICENSE                             # MIT License
 └── requirements.txt
 ```
 
@@ -119,6 +121,7 @@ python Backend/run.py
 
 ## Data Sources & License
 
+- **Code License:** [MIT License](LICENSE).
 - **Live Vehicle Telemetry:** UK Department for Transport — [Bus Open Data Service (BODS) SIRI-VM Bulk Archive](https://data.bus-data.dft.gov.uk/avl/download/bulk_archive) (Open Government Licence v3.0).
 - **National Stop Registry:** UK Department for Transport — [NaPTAN Access Nodes](https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=CSV) (Open Government Licence v3.0).
 - **Basemap Tiles:** OpenStreetMap contributors.

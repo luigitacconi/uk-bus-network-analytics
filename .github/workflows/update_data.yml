@@ -27,8 +27,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pinned pipeline dependencies
-        run: pip install --quiet duckdb==2.0.1 pandas==3.1.2
+      - name: Install pipeline dependencies
+        run: pip install --quiet duckdb==2.0.1 "pandas>=2.2.0"
 
       - name: Run data pipeline
         run: python Backend/run.py

@@ -25,13 +25,13 @@ def load_latest_stations(fresh_only: bool):
                     COUNT(DISTINCT CAST(snapshot_ts AT TIME ZONE 'Europe/London' AS DATE)) AS recorded_days
                 FROM st_rel
             ),
-            punctuality_90d AS (
+            punctuality_hist AS (
                 SELECT
                     COALESCE(city, 'Unknown') AS city_clean,
                     COALESCE(locality, COALESCE(city, 'Unknown')) AS locality_clean,
                     station,
-                    SUM(on_time_arrivals) AS on_time_90d,
-                    SUM(valid_arrivals) AS valid_arrivals_90d
+                    SUM(on_time_arrivals) AS on_time_hist,
+                    SUM(valid_arrivals) AS valid_arrivals_hist
                 FROM st_rel
                 GROUP BY 1, 2, 3
             )
@@ -50,16 +50,16 @@ def load_latest_stations(fresh_only: bool):
                 CAST(s.{dep_col} + s.{arr_col} AS INTEGER) AS activity,
                 CAST(s.{lines_col} AS INTEGER) AS active_lines,
                 CAST(s.{ops_col} AS INTEGER) AS active_operators,
-                COALESCE(CAST(p.on_time_90d AS INTEGER), 0) AS on_time_90d,
-                COALESCE(CAST(p.valid_arrivals_90d AS INTEGER), 0) AS valid_arrivals_90d,
+                COALESCE(CAST(p.on_time_hist AS INTEGER), 0) AS on_time_hist,
+                COALESCE(CAST(p.valid_arrivals_hist AS INTEGER), 0) AS valid_arrivals_hist,
                 CASE
-                    WHEN p.valid_arrivals_90d > 0
-                    THEN ROUND(100.0 * p.on_time_90d / p.valid_arrivals_90d, 1)
+                    WHEN p.valid_arrivals_hist > 0
+                    THEN ROUND(100.0 * p.on_time_hist / p.valid_arrivals_hist, 1)
                     ELSE NULL
                 END AS punctuality_pct
             FROM st_rel AS s
             JOIN latest ON s.snapshot_ts = latest.ts
-            LEFT JOIN punctuality_90d AS p
+            LEFT JOIN punctuality_hist AS p
               ON p.station = s.station
              AND p.city_clean = COALESCE(s.city, 'Unknown')
              AND p.locality_clean = COALESCE(s.locality, COALESCE(s.city, 'Unknown'))
@@ -152,46 +152,74 @@ def load_selection_details(fresh_only: bool, station_keys=None, single_station_k
 
         # Single-station lines matched by exact (city, locality, station); bar_total = dep + arr
         if single_station_key is not None:
-            sc, sl, ss = [x.replace("'", "''") for x in single_station_key]
-            lines_df = con.sql(f"""
+            sc, sl, ss = single_station_key
+            lines_df = con.execute(
+                """
                 SELECT
                     line_name AS line,
                     COUNT(*) FILTER (
-                        WHERE origin_stop = '{ss}'
-                          AND COALESCE(origin_city, 'Unknown') = '{sc}'
-                          AND COALESCE(origin_locality, COALESCE(origin_city, 'Unknown')) = '{sl}'
+                        WHERE origin_stop = ?
+                          AND COALESCE(origin_city, 'Unknown') = ?
+                          AND COALESCE(origin_locality, COALESCE(origin_city, 'Unknown')) = ?
                     ) AS departures,
                     COUNT(*) FILTER (
-                        WHERE destination_stop = '{ss}'
-                          AND COALESCE(destination_city, 'Unknown') = '{sc}'
-                          AND COALESCE(destination_locality, COALESCE(destination_city, 'Unknown')) = '{sl}'
+                        WHERE destination_stop = ?
+                          AND COALESCE(destination_city, 'Unknown') = ?
+                          AND COALESCE(destination_locality, COALESCE(destination_city, 'Unknown')) = ?
                     ) AS arrivals
                 FROM selected_buses
                 GROUP BY line_name
                 HAVING (departures + arrivals) > 0
                 ORDER BY (departures + arrivals) DESC
                 LIMIT 10
-            """).df()
+                """,
+                [ss, sc, sl, ss, sc, sl],
+            ).df()
             if not lines_df.empty:
                 lines_df["bar_total"] = lines_df["departures"] + lines_df["arrivals"]
         else:
             lines_df = pd.DataFrame()
 
-        # Route Type Breakdown: Inter-city vs Intra-city vs Circular
+        # Route Type Breakdown: excludes unknown cities, disambiguates circular by full hub key,
+        # and requires >= 5 km geodesic separation for Inter-city (avoids London-to-borough short hops)
         route_types_df = con.sql("""
-            WITH categorized AS (
+            WITH geo AS (
                 SELECT
+                    origin_city,
+                    COALESCE(origin_locality, origin_city) AS origin_loc,
+                    origin_stop,
+                    destination_city,
+                    COALESCE(destination_locality, destination_city) AS dest_loc,
+                    destination_stop,
                     CASE
-                        WHEN origin_stop = destination_stop
-                         AND COALESCE(origin_city, 'Unknown') = COALESCE(destination_city, 'Unknown')
-                        THEN 'Circular'
-                        WHEN COALESCE(origin_city, 'Unknown') = COALESCE(destination_city, 'Unknown')
-                        THEN 'Intra-city'
-                        ELSE 'Inter-city'
-                    END AS route_type
+                        WHEN origin_lat IS NOT NULL AND destination_lat IS NOT NULL
+                        THEN 2 * 6371.0 * ASIN(LEAST(1.0, SQRT(
+                            POWER(SIN(RADIANS(CAST(destination_lat AS DOUBLE) - CAST(origin_lat AS DOUBLE)) / 2), 2)
+                            + COS(RADIANS(CAST(origin_lat AS DOUBLE)))
+                            * COS(RADIANS(CAST(destination_lat AS DOUBLE)))
+                            * POWER(SIN(RADIANS(CAST(destination_lon AS DOUBLE) - CAST(origin_lon AS DOUBLE)) / 2), 2)
+                        )))
+                        ELSE NULL
+                    END AS dist_km
                 FROM selected_buses
                 WHERE origin_stop IS NOT NULL
                   AND destination_stop IS NOT NULL
+                  AND origin_city IS NOT NULL
+                  AND destination_city IS NOT NULL
+            ),
+            categorized AS (
+                SELECT
+                    CASE
+                        WHEN origin_stop = destination_stop
+                         AND origin_city = destination_city
+                         AND origin_loc = dest_loc
+                        THEN 'Circular'
+                        WHEN origin_city = destination_city
+                          OR COALESCE(dist_km, 0.0) < 5.0
+                        THEN 'Intra-city'
+                        ELSE 'Inter-city'
+                    END AS route_type
+                FROM geo
             ),
             counts AS (
                 SELECT route_type, COUNT(*) AS buses
@@ -267,6 +295,4 @@ def load_hourly_profile(fresh_only: bool, station_keys=None):
             ORDER BY a.uk_hour
         """).df()
 
-        total_snapshots = con.sql("SELECT COUNT(DISTINCT snapshot_ts) FROM st_rel").fetchall()[0][0]
-
-    return hourly_df, int(total_snapshots)
+    return hourly_df
