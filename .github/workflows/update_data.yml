@@ -1,8 +1,6 @@
 name: Update UK Bus Data Snapshot
 
 on:
-  # Triggered every 30 minutes via external scheduler (GitHub REST workflow_dispatch API)
-  # for exact timing without native GitHub Actions cron queue drops or delays.
   workflow_dispatch:
 
 permissions:

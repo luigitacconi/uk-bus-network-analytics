@@ -7,9 +7,9 @@ LATEST_PARQUET = PARQUET_DIR / "latest_buses.parquet"
 STATIONS_DIR = PARQUET_DIR / "history_stations"
 RUNS_PARQUET = PARQUET_DIR / "pipeline_runs.parquet"
 
-RETENTION_HOURS = 365 * 24  # Exact 8,760-hour (1-year) rolling window (DST-safe)
-ONTIME_TOLERANCE_MIN = 5   # Official UK DfT bus punctuality threshold (+5 min)
-MIN_EXPECTED_BUSES = 200   # Safety guard: catches outages/empty feeds without aborting quiet 3am/holiday runs
+RETENTION_HOURS = 365 * 24
+ONTIME_TOLERANCE_MIN = 5
+MIN_EXPECTED_BUSES = 200
 
 
 def append_parquet(con, new_table, target_path, order_by):
@@ -93,8 +93,6 @@ def build_clean_buses(con, raw_df):
         );
     """)
 
-    # Strict stand/bay/platform/stop stripper: case-insensitive, handles single-letter & numeric codes
-    # (never mangles real names like Torbay Road, Rosebay Avenue, Colwyn Bay, or Bay Horse)
     con.execute("""
         CREATE OR REPLACE TEMP MACRO clean_stop(s) AS (
             CASE
@@ -158,7 +156,6 @@ def build_clean_buses(con, raw_df):
             FROM raw_df
         ),
         ref AS (
-            -- Use run UTC time truncated to minute (immune to single future-clock GPS pings)
             SELECT date_trunc('minute', CURRENT_TIMESTAMP) AS snapshot_ts
         ),
         enriched AS (
@@ -211,7 +208,6 @@ def build_clean_buses(con, raw_df):
                     WHEN date_diff('second', t.recorded_at, ref.snapshot_ts) <= 900 THEN 'recent_15m'
                     ELSE 'stale_15m+'
                 END AS gps_freshness,
-                -- England & Wales BODS scope (excludes Ireland/Dublin and Scottish ATCO 6xx stops)
                 (
                     t.latitude BETWEEN 49.8 AND 55.82
                     AND t.longitude BETWEEN -5.8 AND 1.85
@@ -356,7 +352,6 @@ def update_stations_history(con):
         GROUP BY snapshot_ts, city, locality, station;
     """)
 
-    # Shard monthly (Parquet/history_stations/YYYY-MM.parquet) so no file ever nears GitHub's 100 MB limit
     month_key, max_ts = con.sql(
         "SELECT strftime(MAX(snapshot_ts) AT TIME ZONE 'UTC', '%Y-%m'), CAST(MAX(snapshot_ts) AT TIME ZONE 'UTC' AS VARCHAR) FROM new_stations"
     ).fetchall()[0]

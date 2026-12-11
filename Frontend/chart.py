@@ -3,23 +3,22 @@ import streamlit as st
 
 from data import load_hourly_profile, load_selection_details
 
-# Palette 2 — Claret & Slate (aligned with .streamlit/config.toml)
-CLARET = "#7A1C3C"       # Departures, Market Leader, Main Trend, Inter-city
-SLATE = "#3D4856"        # Arrivals, Intra-city
-WARM_GRAY = "#D6D2CB"    # Other smaller operators (light mode)
-OCHRE = "#D97706"        # Circular routes
+CLARET = "#7A1C3C"
+SLATE = "#3D4856"
+WARM_GRAY = "#D6D2CB"
+OCHRE = "#D97706"
 
 TREEMAP_PALETTE = [
-    "#7A1C3C",  # #1 Leader (Claret)
-    "#3D4856",  # #2 Slate
-    "#943654",  # #3 Muted Claret
-    "#536070",  # #4 Medium Slate
-    "#AB546E",  # #5 Rose Claret
-    "#6B7888",  # #6 Soft Slate
-    "#8592A1",  # #7 Cool Gray-Slate
-    "#9BA6B3",  # #8 Light Slate
-    "#B1BAC4",  # #9 Pale Slate
-    "#C2C9D1",  # #10 Extra Pale Slate
+    "#7A1C3C",
+    "#3D4856",
+    "#943654",
+    "#536070",
+    "#AB546E",
+    "#6B7888",
+    "#8592A1",
+    "#9BA6B3",
+    "#B1BAC4",
+    "#C2C9D1",
 ]
 
 ROUTE_COLORS = {
@@ -327,7 +326,6 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
     )
     hourly_df = load_hourly_profile(fresh_only, station_keys=station_keys)
 
-    # --- ROW 1: Chart 1 (Stacked Bar: Hubs/Lines) & Chart 2 (Treemap: Operator Market Share + HHI) ---
     row1_left, row1_right = st.columns(2)
 
     with row1_left:
@@ -405,7 +403,6 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
             else:
                 st.info("No operator data for this selection.")
 
-    # --- ROW 2: Chart 3 (Area Line: Hourly Profile) & Chart 4 (Donut: Route Type Breakdown) ---
     row2_left, row2_right = st.columns(2)
 
     with row2_left:
@@ -437,7 +434,7 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
                 anchor=False,
             )
             if not route_types_df.empty:
-                st.caption("Share of active routes connecting different cities, local hubs, or circular loops.")
+                st.caption("Share of active buses connecting different cities (≥ 5 km), local hubs, or circular loops.")
                 total_routes = int(route_types_df["buses"].sum())
                 summary_parts = ", ".join(
                     f"{r.route_type} {r.share_pct:.1f}%" for r in route_types_df.itertuples(index=False)
@@ -446,7 +443,7 @@ def render_charts(view_df, total_stations_count, single_station_key, fresh_only)
                     _build_donut_option(route_types_df),
                     height=360,
                     renderer="svg",
-                    alt=f"Route type split across {total_routes:,} active routes: {summary_parts}.",
+                    alt=f"Route type split across {total_routes:,} active buses: {summary_parts}.",
                 )
             else:
                 st.info("No route data for this selection.")

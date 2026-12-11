@@ -35,7 +35,6 @@ st.title(
     anchor=False,
 )
 
-# --- Sidebar Filters (URL-synced for shareable views) ---
 with st.sidebar:
     st.header("Filters", icon=":material/tune:", anchor=False)
     fresh_only = st.toggle(
@@ -89,7 +88,6 @@ with st.sidebar:
     )
     df_street = (df_city if not selected_streets else df_city[df_city["street"].isin(selected_streets)]).copy()
 
-    # Disambiguate station picker with locality/city so "Bus Station" never mixes 130 cities
     df_street["station_picker"] = [
         f"{r.station} — {r.locality}, {r.city}" if r.locality != r.city else f"{r.station} — {r.city}"
         for r in df_street.itertuples(index=False)
@@ -124,7 +122,6 @@ if filtered.empty:
     st.info("No stations match the current filters. Try lowering the traffic threshold or resetting filters.")
     st.stop()
 
-# --- 3 Synchronized Views ---
 view_df, single_station_key = render_map(
     stations_all, filtered, selected_cities, selected_streets, selected_stations_sb
 )

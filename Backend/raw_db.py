@@ -23,7 +23,7 @@ def download_siri_xml(url=URL, max_attempts=3):
         except Exception as exc:
             last_err = exc
             if attempt < max_attempts:
-                wait_s = 5 * (3 ** (attempt - 1))  # 5s, 15s
+                wait_s = 5 * (3 ** (attempt - 1))
                 print(f"[WARN] BODS download attempt {attempt}/{max_attempts} failed ({exc}); retrying in {wait_s}s...")
                 time.sleep(wait_s)
     raise RuntimeError(f"BODS download failed after {max_attempts} attempts: {last_err}") from last_err

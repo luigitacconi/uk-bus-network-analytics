@@ -44,7 +44,7 @@ cron-job.org (every 30 min) ─► GitHub Actions (Python + DuckDB ETL) ─► P
 The interface connects **three synchronized layers**: every filter selected in the sidebar *(automatically reflected in the URL for shareable views such as `?cities=Manchester`)* or every area drawn on the map instantly recalculates every metric, table row, and chart below.
 
 ### 1. Interactive Hub Map (Starting Point)
-Move seamlessly from a national view of **up to 5,500+ daytime active hubs** down to a single local terminus:
+Move seamlessly from a national view of **5,000+ active daytime hubs** down to a single local terminus:
 - **6 color-coded traffic tiers** (from 1–6 buses up to 336+ buses) with dynamic clustering that expands smoothly as you zoom in.
 - **KPI hover cards** on every station displaying area, street, total activity (departures/arrivals), active lines, and operators.
 - **Rectangle box filter directly on the map:** draw a box around any city, transport corridor, or neighborhood and the entire page — KPIs, table, and all four charts — immediately updates to analyze **only the stations inside that selection**.
@@ -61,7 +61,13 @@ Four distinct, theme-aware visualizations examine the active selection from comp
 
 ![Four Synchronized Apache ECharts Visualizations](docs/images/charts_overview.png)
 
-*(Provisional screenshots captured during the initial collection window; weekly aggregate benchmarks and refreshed visuals will be updated after the first 7 full days of collection.)*
+---
+
+## What the Data Shows *(Initial 9-Day Window · 320 Snapshots)*
+
+- **Half the raw feed is parked vehicles:** across 24 hours, **`~51%`** of vehicles in the official DfT feed transmit stale GPS (`15+ min` old, parked at depots or between shifts). Filtering to active `fresh_5m` buses avoids a **~2× overstatement** of the live fleet.
+- **Afternoon peak demand:** service activity peaks between **`15:00` and `17:00` UK local time** (highest at **`16:00` UK**, averaging `~39.4k` active trip-ends across `~5,600` hubs).
+- **National competition vs. local concentration & timeliness:** while the daytime network spans **`~310` active operators** nationally (*Competitive*, `HHI < 1,000`), major cities are heavily concentrated (e.g. **Manchester** `HHI ~3,400`, **London** `HHI ~9,500` due to `TFLO` multi-operator grouping), and **`93.6%`** of tracked arriving vehicles (`2.3M+` observations) are not running >5 min overdue past scheduled terminus arrival.
 
 ---
 

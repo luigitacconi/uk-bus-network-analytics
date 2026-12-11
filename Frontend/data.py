@@ -107,7 +107,6 @@ def load_selection_details(fresh_only: bool, station_keys=None, single_station_k
                 WHERE 1=1 {fresh_sql}
             """)
 
-        # True Market Share & HHI computed over ALL operators in selection
         all_ops = con.sql("""
             WITH op_counts AS (
                 SELECT operator_ref AS operator, COUNT(*) AS buses
@@ -150,7 +149,6 @@ def load_selection_details(fresh_only: bool, station_keys=None, single_station_k
             operators_df = all_ops[["operator", "buses", "share_pct"]].copy()
             operators_df["is_other"] = False
 
-        # Single-station lines matched by exact (city, locality, station); bar_total = dep + arr
         if single_station_key is not None:
             sc, sl, ss = single_station_key
             lines_df = con.execute(
@@ -180,8 +178,6 @@ def load_selection_details(fresh_only: bool, station_keys=None, single_station_k
         else:
             lines_df = pd.DataFrame()
 
-        # Route Type Breakdown: excludes unknown cities, disambiguates circular by full hub key,
-        # and requires >= 5 km geodesic separation for Inter-city (avoids London-to-borough short hops)
         route_types_df = con.sql("""
             WITH geo AS (
                 SELECT
@@ -264,7 +260,6 @@ def load_hourly_profile(fresh_only: bool, station_keys=None):
         else:
             filter_join = ""
 
-        # LEFT JOIN against ALL snapshot timestamps so hours with 0 buses count as 0 (unbiased average!)
         hourly_df = con.sql(f"""
             WITH all_snaps AS (
                 SELECT DISTINCT

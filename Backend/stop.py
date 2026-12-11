@@ -63,7 +63,6 @@ def osgb36_to_wgs84(easting: np.ndarray, northing: np.ndarray):
     lat_osgb = lat - vii * de**2 + viii * de**4 - ix * de**6
     lon_osgb = lon0 + x * de - xi * de**3 + xii * de**5
 
-    # Helmert 7-parameter transform OSGB36 -> WGS84
     sin_la, cos_la = np.sin(lat_osgb), np.cos(lat_osgb)
     sin_lo, cos_lo = np.sin(lon_osgb), np.cos(lon_osgb)
     nu1 = a / np.sqrt(1.0 - e2 * sin_la**2)
@@ -98,7 +97,6 @@ def build_stops_parquet():
     source = CSV if CSV.exists() else NAPTAN_URL
     df = pd.read_csv(source, usecols=COLS, dtype=str)
 
-    # Fill missing Lat/Lon from official OSGB36 Easting/Northing (recovers Norwich, Cambridge, Peterborough, etc.)
     lat_num = pd.to_numeric(df["Latitude"], errors="coerce")
     lon_num = pd.to_numeric(df["Longitude"], errors="coerce")
     east_num = pd.to_numeric(df["Easting"], errors="coerce")

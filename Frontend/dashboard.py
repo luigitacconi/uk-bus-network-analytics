@@ -63,7 +63,7 @@ def render_dashboard(view_df):
                 hide_index=True,
                 alt=(
                     "Bus station hubs table showing departures, arrivals, total activity, "
-                    "active lines, operators, and on-schedule percentages."
+                    "active lines, operators, and not-overdue percentages."
                 ),
                 column_config={
                     "city": st.column_config.TextColumn("City / District"),

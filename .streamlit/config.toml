@@ -1,6 +1,3 @@
-# Claret & Slate editorial BI theme (Light + Dark modes)
-# Coordinates Streamlit chrome, KPI cards, tables, and sidebar with the dashboard palette.
-
 [theme]
 font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"

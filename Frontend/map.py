@@ -6,7 +6,6 @@ import streamlit as st
 from folium.plugins import Draw, FastMarkerCluster
 from streamlit_folium import st_folium
 
-# 6 fixed traffic tiers (min_buses, label, hex_color)
 TRAFFIC_TIERS = [
     (1, "1–6 buses", "#38bdf8"),
     (7, "7–25 buses", "#22c55e"),
@@ -98,7 +97,6 @@ def render_map(stations_all, filtered, selected_cities, selected_streets, select
         tiles="OpenStreetMap",
     )
 
-    # Editorial card styling for Leaflet station tooltips (matches Claret & Slate dashboard theme)
     tooltip_css = f"""
     <style>
         .leaflet-tooltip.hub-tooltip {{
