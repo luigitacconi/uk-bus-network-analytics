@@ -43,16 +43,16 @@ cron-job.org (every 30 min) ─► GitHub Actions (Python + DuckDB ETL) ─► P
 
 The interface connects **three synchronized layers**: every filter selected in the sidebar *(automatically reflected in the URL for shareable views such as `?cities=Manchester`)* or every area drawn on the map instantly recalculates every metric, table row, and chart below.
 
-### 1. Interactive Hub Map (Starting Point)
+### 1. Interactive Hub Map 
 Move seamlessly from a national view of **5,000+ active daytime hubs** down to a single local terminus:
 - **6 color-coded traffic tiers** (from 1–6 buses up to 336+ buses) with dynamic clustering that expands smoothly as you zoom in.
 - **KPI hover cards** on every station displaying area, street, total activity (departures/arrivals), active lines, and operators.
 - **Rectangle box filter directly on the map:** draw a box around any city, transport corridor, or neighborhood and the entire page — KPIs, table, and all four charts — immediately updates to analyze **only the stations inside that selection**.
 
-### 2. Dashboard (6 KPIs & Station Table)
+### 2. Dashboard 
 Directly below the map, the collapsible **Dashboard** panel summarizes the current selection with **6 KPIs** (*Stations, Total activity, Departures, Arrivals, Max lines*, and *Not overdue (+5m)* — the share of tracked arriving buses not running >5 min past scheduled terminus arrival) alongside a **sortable station-level table**.
 
-### 3. Four Analytical Charts (`Apache ECharts SVG`)
+### 3. Four Analytical Charts 
 Four distinct, theme-aware visualizations examine the active selection from complementary angles:
 - **Top 10 bus hubs** *(stacked horizontal bars)* — busiest stations split into departures and arrivals; when isolating a **single station**, it switches automatically to **Top 10 lines** serving that hub.
 - **Operator market share & HHI** *(treemap)* — market share across active operators paired with the **Herfindahl-Hirschman Index (HHI)** computed across all operators in the selection, contrasting a broad national market (~260–310 active operators) against individual cities dominated by a single local operator (*Highly concentrated*).
